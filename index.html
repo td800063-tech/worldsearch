@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>地名ルーレット V1</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        body {
+            background-color: #1a202c;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+            overflow: hidden;
+            font-family: 'Helvetica Neue', Arial, sans-serif;
+        }
+        #app-container {
+            width: 960px; /* 16:9 ratio (e.g., 960x540) */
+            height: 540px;
+            background-color: #ffffff;
+            position: relative;
+            box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.5);
+            border-radius: 8px;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+        .screen {
+            display: none;
+            flex: 1;
+            flex-direction: column;
+            padding: 20px;
+            animation: fadeIn 0.3s ease-out;
+        }
+        .screen.active {
+            display: flex;
+        }
+        @keyframes fadeIn {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .map-container {
+            flex: 1;
+            background-color: #e2e8f0;
+            border-radius: 8px;
+            position: relative;
+            margin-bottom: 15px;
+            border: 2px solid #cbd5e0;
+        }
+        .info-box {
+            height: 80px;
+            background-color: #f8fafc;
+            border-left: 4px solid #3182ce;
+            padding: 10px 15px;
+            font-size: 14px;
+            line-height: 1.6;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            text-align: center;
+        }
+        .roulette-display {
+            font-size: 32px;
+            font-weight: bold;
+            color: #2d3748;
+            height: 60px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            margin-bottom: 10px;
+            border-bottom: 2px solid #edf2f7;
+        }
+        .btn {
+            transition: all 0.2s;
+            cursor: pointer;
+        }
+        .btn:active {
+            transform: scale(0.95);
+        }
+    </style>
+</head>
+<body>
+
+<div id="app-container">
+    <!-- スタート画面 -->
+    <div id="start-screen" class="screen active justify-center items-center text-center">
+        <h1 class="text-4xl font-black mb-8 text-gray-800">地名ルーレット</h1>
+        <div class="grid grid-cols-1 gap-4 w-64">
+            <button onclick="startGame('easy')" class="btn bg-green-500 hover:bg-green-600 text-white py-3 px-6 rounded-lg font-bold shadow-md">イージー (埼玉県)</button>
+            <button onclick="startGame('normal')" class="btn bg-blue-500 hover:bg-blue-600 text-white py-3 px-6 rounded-lg font-bold shadow-md">ノーマル (日本)</button>
+            <button onclick="startGame('hard')" class="btn bg-red-500 hover:bg-red-600 text-white py-3 px-6 rounded-lg font-bold shadow-md">ハード (世界の都市)</button>
+        </div>
+        <p class="mt-8 text-sm text-gray-500 italic">※V1ではハードモードが利用可能です</p>
+    </div>
+
+    <!-- ゲーム画面 -->
+    <div id="game-screen" class="screen">
+        <div class="flex justify-between items-center mb-4">
+            <h2 id="mode-title" class="text-xl font-bold text-gray-700">世界の都市 (ハード)</h2>
+            <button onclick="goBack()" class="text-sm bg-gray-200 hover:bg-gray-300 px-3 py-1 rounded">戻る</button>
+        </div>
+
+        <div class="roulette-display" id="roulette-target">
+            都市を選択してください
+        </div>
+
+        <div class="map-container" id="map-area">
+            <!-- SVG Map will be injected here -->
+            <svg id="world-map" viewBox="0 0 800 400" width="100%" height="100%" xmlns="http://www.w3.org/2000/svg">
+                <!-- Background Ocean -->
+                <rect width="800" height="400" fill="#e2e8f0" />
+                
+                <!-- Continental Outlines (Approximate Mercator centered on Japan) -->
+                <!-- Japan is red -->
+                <path d="M550,120 L555,115 L560,125 L555,135 Z" fill="#ef4444" id="japan-path" /> 
+                
+                <!-- Eurasia -->
+                <path d="M100,50 L500,50 L530,150 L480,250 L350,220 L280,240 L150,200 Z" fill="#a0aec0" />
+                <!-- Africa -->
+                <path d="M180,210 L280,250 L270,350 L200,380 L150,300 Z" fill="#a0aec0" />
+                <!-- Australia -->
+                <path d="M520,280 L580,280 L600,340 L530,350 Z" fill="#a0aec0" />
+                <!-- North America -->
+                <path d="M650,50 L780,60 L750,180 L700,200 Z" fill="#a0aec0" />
+                <!-- South America -->
+                <path d="M700,210 L780,220 L750,380 L720,350 Z" fill="#a0aec0" />
+                
+                <!-- Targeted City Point -->
+                <circle id="city-pointer" cx="-50" cy="-50" r="6" fill="#3182ce" stroke="white" stroke-width="2" />
+            </svg>
+        </div>
+
+        <div class="info-box" id="info-text">
+            「ルーレット開始」ボタンを押して、世界の主要都市をランダムに選びます。
+        </div>
+
+        <div class="mt-4 flex justify-center">
+            <button id="start-btn" onclick="spinRoulette()" class="btn bg-indigo-600 hover:bg-indigo-700 text-white font-bold py-3 px-12 rounded-full text-xl shadow-lg">
+                ルーレット開始
+            </button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // 都市データ (人口、面積は指定されたもの)
+    const worldCities = [
+        { id: 1, name: "デリー", country: "インド", region: "アジア", pop: "3300万人", area: "1484", x: 410, y: 155 },
+        { id: 2, name: "上海", country: "中国", region: "アジア", pop: "2900万人", area: "6340", x: 505, y: 135 },
+        { id: 3, name: "ダッカ", country: "バングラデシュ", region: "アジア", pop: "2300万人", area: "306", x: 440, y: 160 },
+        { id: 4, name: "サンパウロ", country: "ブラジル", region: "南米", pop: "2200万人", area: "1521", x: 745, y: 310 },
+        { id: 5, name: "メキシコシティ", country: "メキシコ", region: "北米", pop: "2200万人", area: "1485", x: 670, y: 200 },
+        { id: 6, name: "カイロ", country: "エジプト", region: "アフリカ", pop: "2200万人", area: "3085", x: 260, y: 180 },
+        { id: 7, name: "北京", country: "中国", region: "アジア", pop: "2100万人", area: "16410", x: 495, y: 110 },
+        { id: 8, name: "ムンバイ", country: "インド", region: "アジア", pop: "2100万人", area: "603", x: 400, y: 185 },
+        { id: 9, name: "ニューヨーク", country: "米国", region: "北米", pop: "1800万人", area: "12093", x: 730, y: 120 },
+        { id: 10, name: "カラチ", country: "パキスタン", region: "アジア", pop: "1700万人", area: "3780", x: 375, y: 165 },
+        { id: 11, name: "重慶", country: "中国", region: "アジア", pop: "1700万人", area: "82403", x: 475, y: 145 },
+        { id: 12, name: "イスタンブール", country: "トルコ", region: "欧州/アジア", pop: "1600万人", area: "5343", x: 280, y: 120 },
+        { id: 13, name: "ブエノスアイレス", country: "アルゼンチン", region: "南米", pop: "1500万人", area: "2681", x: 735, y: 350 },
+        { id: 14, name: "コルカタ", country: "インド", region: "アジア", pop: "1500万人", area: "1886", x: 435, y: 165 },
+        { id: 15, name: "ラゴス", country: "ナイジェリア", region: "アフリカ", pop: "1500万人", area: "1171", x: 190, y: 240 },
+        { id: 16, name: "キンシャサ", country: "コンゴ民主", region: "アフリカ", pop: "1500万人", area: "9965", x: 220, y: 270 },
+        { id: 17, name: "マニラ", country: "フィリピン", region: "アジア", pop: "1400万人", area: "619", x: 535, y: 195 },
+        { id: 18, name: "天津", country: "中国", region: "アジア", pop: "1400万人", area: "11760", x: 505, y: 115 },
+        { id: 19, name: "リオデジャネイロ", country: "ブラジル", region: "南米", pop: "1300万人", area: "1200", x: 755, y: 300 },
+        { id: 20, name: "広州", country: "中国", region: "アジア", pop: "1300万人", area: "7434", x: 500, y: 155 },
+        { id: 21, name: "ラホール", country: "パキスタン", region: "アジア", pop: "1300万人", area: "1772", x: 395, y: 140 },
+        { id: 22, name: "モスクワ", country: "ロシア", region: "欧州", pop: "1200万人", area: "2511", x: 300, y: 80 },
+        { id: 23, name: "深セン", country: "中国", region: "アジア", pop: "1200万人", area: "2050", x: 500, y: 160 },
+        { id: 24, name: "バンガロール", country: "インド", region: "アジア", pop: "1200万人", area: "709", x: 410, y: 200 },
+        { id: 25, name: "パリ", country: "フランス", region: "欧州", pop: "1100万人", area: "105", x: 170, y: 100 },
+        { id: 26, name: "ボゴタ", country: "コロンビア", region: "南米", pop: "1100万人", area: "1587", x: 690, y: 240 },
+        { id: 27, name: "ジャカルタ", country: "インドネシア", region: "アジア", pop: "1100万人", area: "661", x: 495, y: 245 },
+        { id: 28, name: "チェンナイ", country: "インド", region: "アジア", pop: "1100万人", area: "426", x: 415, y: 210 },
+        { id: 29, name: "リマ", country: "ペルー", region: "南米", pop: "1100万人", area: "2672", x: 695, y: 285 },
+        { id: 30, name: "バンコク", country: "タイ", region: "アジア", pop: "1000万人", area: "1568", x: 480, y: 190 },
+        { id: 31, name: "ソウル", country: "韓国", region: "アジア", pop: "990万人", area: "605", x: 530, y: 115 },
+        { id: 32, name: "ハイデラバード", country: "インド", region: "アジア", pop: "950万人", area: "650", x: 405, y: 190 },
+        { id: 33, name: "ロンドン", country: "英国", region: "欧州", pop: "930万人", area: "1572", x: 165, y: 85 },
+        { id: 34, name: "テヘラン", country: "イラン", region: "アジア", pop: "900万人", area: "730", x: 345, y: 135 },
+        { id: 35, name: "シカゴ", country: "米国", region: "北米", pop: "890万人", area: "606", x: 675, y: 115 },
+        { id: 36, name: "成都", country: "中国", region: "アジア", pop: "880万人", area: "14335", x: 475, y: 135 },
+        { id: 37, name: "南京", country: "中国", region: "アジア", pop: "850万人", area: "6600", x: 505, y: 130 },
+        { id: 38, name: "武漢", country: "中国", region: "アジア", pop: "840万人", area: "8494", x: 495, y: 140 },
+        { id: 39, name: "ホーチミン", country: "ベトナム", region: "アジア", pop: "840万人", area: "2061", x: 495, y: 200 },
+        { id: 40, name: "ルアンダ", country: "アンゴラ", region: "アフリカ", pop: "830万人", area: "113", x: 215, y: 290 },
+        { id: 41, name: "アーメダバード", country: "インド", region: "アジア", pop: "800万人", area: "464", x: 395, y: 160 },
+        { id: 42, name: "クアラルンプール", country: "マレーシア", region: "アジア", pop: "790万人", area: "243", x: 485, y: 220 },
+        { id: 43, name: "香港", country: "中国", region: "アジア", pop: "750万人", area: "1104", x: 510, y: 160 },
+        { id: 44, name: "東莞", country: "中国", region: "アジア", pop: "740万人", area: "2460", x: 505, y: 155 },
+        { id: 45, name: "杭州", country: "中国", region: "アジア", pop: "740万人", area: "16853", x: 510, y: 135 },
+        { id: 46, name: "仏山", country: "中国", region: "アジア", pop: "730万人", area: "3797", x: 500, y: 160 },
+        { id: 47, name: "リヤド", country: "サウジアラビア", region: "アジア", pop: "700万人", area: "1973", x: 310, y: 180 },
+        { id: 48, name: "ロサンゼルス", country: "米国", region: "北米", pop: "1250万人", area: "12562", x: 620, y: 140 },
+        { id: 49, name: "蘇州", country: "中国", region: "アジア", pop: "700万人", area: "8488", x: 510, y: 130 },
+        { id: 50, name: "プネー", country: "インド", region: "アジア", pop: "680万人", area: "331", x: 400, y: 195 }
+    ];
+
+    let isSpinning = false;
+
+    function startGame(mode) {
+        if (mode !== 'hard') {
+            alert('このモードは現在開発中です。ハードモード（世界の都市）を選択してください。');
+            return;
+        }
+        document.getElementById('start-screen').classList.remove('active');
+        document.getElementById('game-screen').classList.add('active');
+    }
+
+    function goBack() {
+        document.getElementById('game-screen').classList.remove('active');
+        document.getElementById('start-screen').classList.add('active');
+        resetGame();
+    }
+
+    function resetGame() {
+        document.getElementById('roulette-target').innerText = "都市を選択してください";
+        document.getElementById('info-text').innerText = "「ルーレット開始」ボタンを押して、世界の主要都市をランダムに選びます。";
+        document.getElementById('city-pointer').setAttribute('cx', -50);
+        document.getElementById('city-pointer').setAttribute('cy', -50);
+    }
+
+    function spinRoulette() {
+        if (isSpinning) return;
+        isSpinning = true;
+        
+        const targetDiv = document.getElementById('roulette-target');
+        const startBtn = document.getElementById('start-btn');
+        const infoDiv = document.getElementById('info-text');
+        
+        startBtn.disabled = true;
+        startBtn.classList.add('opacity-50');
+        infoDiv.innerText = "ルーレット回転中...";
+        
+        let duration = 1000; // 1秒
+        let interval = 50;   // 50msごとに切り替え
+        let elapsed = 0;
+        
+        const timer = setInterval(() => {
+            const randomIndex = Math.floor(Math.random() * worldCities.length);
+            targetDiv.innerText = worldCities[randomIndex].name;
+            elapsed += interval;
+            
+            if (elapsed >= duration) {
+                clearInterval(timer);
+                finishSpin(worldCities[randomIndex]);
+            }
+        }, interval);
+    }
+
+    function finishSpin(city) {
+        isSpinning = false;
+        const startBtn = document.getElementById('start-btn');
+        startBtn.disabled = false;
+        startBtn.classList.remove('opacity-50');
+        
+        // 地図上のポインターを移動
+        const pointer = document.getElementById('city-pointer');
+        pointer.setAttribute('cx', city.x);
+        pointer.setAttribute('cy', city.y);
+        
+        // 情報の生成 (適当な数字を含む)
+        const households = (Math.floor(Math.random() * 500) + 100) + "万世帯";
+        const tourists = (Math.floor(Math.random() * 2000) + 50) + "万人/年";
+        const budget = (Math.floor(Math.random() * 1000) + 10) + "億ドル";
+        
+        const facts = [
+            `人口は約${city.pop}`,
+            `面積は約${city.area}km2`,
+            `世帯数は約${households}`,
+            `観光客数は${tourists}`,
+            `国家予算は${budget}`
+        ];
+        
+        // 順番をシャッフル
+        for (let i = facts.length - 1; i > 0; i--) {
+            const j = Math.floor(Math.random() * (i + 1));
+            [facts[i], facts[j]] = [facts[j], facts[i]];
+        }
+        
+        const infoSentence = `この都市（${city.country}）は、${facts.join('、')}という特徴を持っています。`;
+        document.getElementById('info-text').innerText = infoSentence;
+        document.getElementById('roulette-target').innerHTML = `<span class="text-indigo-600">${city.name}</span> <span class="text-lg text-gray-500 ml-2">(${city.country})</span>`;
+    }
+</script>
+
+</body>
+</html>
